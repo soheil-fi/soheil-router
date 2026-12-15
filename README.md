@@ -27,8 +27,11 @@ trades can start there, be paid out there, or swap there. See [Other networks](#
 | Network | Chain ID | Soheil Router contract |
 |---|---|---|
 | BNB Smart Chain (BSC) | 56 | [`0x54EbB98508978fdF2464345f21594162617CDFa1`](https://bscscan.com/address/0x54EbB98508978fdF2464345f21594162617CDFa1) |
-| Base | 8453 | `0x7E959A3094dA1712B4EaaBa9B7857a4738fdd4fa` |
+| Base | 8453 | [`0x54EbB98508978fdF2464345f21594162617CDFa1`](https://basescan.org/address/0x54EbB98508978fdF2464345f21594162617CDFa1) |
 | Every other network | | `0x54EbB98508978fdF2464345f21594162617CDFa1` |
+
+The address is the same on every network. Base's first router, `0x7E959A3094dA1712B4EaaBa9B7857a4738fdd4fa`, is no
+longer quoted; a token approval given to it does not carry over, so wallets approve the new address once.
 
 On BNB Chain the router trades through PancakeSwap, Uniswap, SushiSwap and the major aggregators, and bridges BSC to the
 other networks.

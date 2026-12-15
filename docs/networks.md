@@ -6,7 +6,7 @@ Where the contract is live today (GET /v1/chains), and the networks served witho
 
 ## Live networks
 
-The contract has the same address on every network except Base. Click an address to see the verified source on the network's explorer.
+The contract has the same address on every network. Click an address to see the verified source on the network's explorer.
 
 The live list: `GET https://api.soheil.fi/v1/chains` (no key; every network, our contract there and the contracts a trade may call).
 
