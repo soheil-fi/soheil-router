@@ -292,6 +292,51 @@ export interface Received {
 }
 
 /** The API's error: code (INVALID, UNAUTHORIZED, NO_ROUTE, RATE_LIMITED…) and a message safe to show users. */
+/** The Perps and Spot tools of POST /v1/trading (the same as the MCP server's). */
+export type TradingTool =
+  | "perps_markets" | "spot_markets" | "trading_account" | "trading_history"
+  | "trading_approve_fee" | "trading_approve_key" | "trading_transfer"
+  | "perps_open" | "perps_close" | "perps_set_tpsl" | "spot_order" | "trading_cancel" | "trading_send";
+
+/** One EIP-712 message of a prepared trading action, as eth_signTypedData_v4 takes it. */
+export interface TradingMessage {
+  /** What it does, in plain words: show it before signing. */
+  what: string;
+  /** Who may sign it: the account's own key, or also a trading key it approved. */
+  signer: string;
+  typedData: { domain: Record<string, unknown>; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> };
+  /** The Hyperliquid action the message stands for, and its nonce (a trading action is signed as the hash of these). */
+  action: Record<string, unknown>;
+  nonce: number;
+}
+
+/** What a prepare tool answers: nothing has happened until its messages are signed and sent with trading_send. */
+export interface PreparedTrade {
+  network: string;
+  id: string;
+  account: string;
+  summary: string;
+  sign: TradingMessage[];
+  /** Unix milliseconds: the id is refused after this. */
+  expiresAt: number;
+  [more: string]: unknown;
+}
+
+/** What trading_send answers: each step, in order. */
+export interface TradingSent {
+  network: string;
+  account: string;
+  /** False when a step was refused (nothing after it was sent). */
+  done: boolean;
+  results: {
+    what: string;
+    status: "ok" | "refused" | "not sent";
+    error?: string;
+    orders?: { result: string; size?: string; averagePrice?: string; orderId?: number }[];
+  }[];
+  note: string;
+}
+
 export class SoheilRouterError extends Error {
   constructor(readonly code: string, readonly status: number, message: string, readonly retryAfterSeconds?: number) {
     super(message);
@@ -381,6 +426,27 @@ export class SoheilRouter {
    */
   async sendHyperliquid(chainId: number, id: string, authorizeSignature: string, signature: string): Promise<{ chainId: number; txHash: string }> {
     return this.request("POST", "/v1/send", { chainId, id, authorizeSignature, signature });
+  }
+
+  /**
+   * Perps and Spot on Hyperliquid (soheil.fi/perps and /spot): one of the trading tools with its arguments. Reading
+   * tools answer at once. A tool that changes something answers a PreparedTrade: sign each sign[i].typedData with the
+   * account's key (or a trading key it approved) and pass the signatures to sendTrade. Docs:
+   * https://soheil.fi/developers/docs/trading/
+   */
+  async trading<T = Record<string, unknown>>(tool: TradingTool, args: Record<string, unknown> = {}): Promise<T> {
+    return this.request("POST", "/v1/trading", { tool, args });
+  }
+
+  /** Prepares a trading action (perps_open, perps_close, perps_set_tpsl, spot_order, trading_cancel, trading_transfer, trading_approve_fee, trading_approve_key). */
+  async prepareTrade(tool: Exclude<TradingTool, "perps_markets" | "spot_markets" | "trading_account" | "trading_history" | "trading_send">,
+    args: Record<string, unknown>): Promise<PreparedTrade> {
+    return this.trading<PreparedTrade>(tool, args);
+  }
+
+  /** Sends a prepared action with the signatures of its messages, in order (65 bytes each, as 0x hex). An id works once. */
+  async sendTrade(id: string, signatures: string[]): Promise<TradingSent> {
+    return this.trading<TradingSent>("trading_send", { id, signatures });
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

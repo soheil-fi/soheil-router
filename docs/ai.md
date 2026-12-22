@@ -33,18 +33,33 @@ The API is also an MCP server, so an assistant or agent can call it as tools. It
 | `get_signing_guide` | The exact steps to sign and send a quote on the network it starts on, and how to follow it. |
 | `get_trade_status` | Where a sent trade stands, by its transaction, its quote's `id`, or both. |
 | `send_signatures` | Starts a trade from Hyperliquid: the quote's `id` and the wallet's two signatures. |
-| `check_approvals` | Every open token approval of a wallet, on one network or all: who may spend what, its USD value now, and a risk level |
-| `track_transfer` | Where a bridge transfer stands, by the sender's transaction hash alone, also for transfers made elsewhere |
-| `build_multisend` | The transactions that pay a list of addresses in one go, straight from the caller's wallet |
-| `get_gift` | Whether a Soheil.fi gift link is funded or claimed, by its id (never the part after #) |
-| `pay_create_invoice` | Soheil Pay: an invoice the buyer pays from any wallet or exchange, straight to the merchant's wallet |
-| `pay_get_invoice` | Soheil Pay: one invoice as it is now, with what was paid |
-| `pay_list_invoices` | Soheil Pay: the merchant's latest invoices |
-| `pay_cancel_invoice` | Soheil Pay: cancel an open invoice nothing was paid for |
-| `pay_list_links` | Soheil Pay: the merchant's reusable payment links |
-| `pay_create_link` | Soheil Pay: a payment link to share, fixed price or an amount the buyer chooses |
-
-The `pay_` tools need the merchant's Soheil Pay API key in the `X-Soheil-Pay-Key` header of the MCP connection, set once in the client's configuration (keys: https://soheil.fi/pay/dashboard/).
+| `check_approvals` | Who can still spend a wallet's tokens, with a risk level and the transaction that revokes each. |
+| `track_transfer` | Where a transfer sent to a bridge stands, by its transaction hash alone. |
+| `build_multisend` | The transactions that pay a list of addresses in one go, for the wallet to sign. |
+| `get_gift` | Whether a Soheil.fi gift link is funded and whether it was claimed. |
+| `perps_markets` | Perps on Hyperliquid: the markets, with price, funding and the most leverage. |
+| `spot_markets` | Spot on Hyperliquid: the coins sold for USDC, with price and volume. |
+| `trading_account` | A Hyperliquid account as it is now: balances, positions, open orders, whether our fee is approved. |
+| `trading_history` | An account's latest fills on perps or spot. |
+| `trading_approve_fee` | Prepares the one approval before an account's first trade: our 0.03% fee and nothing else. |
+| `trading_approve_key` | Prepares allowing a trading key: it can trade for the account but never move funds out. |
+| `trading_transfer` | Prepares moving USDC between an account's Perps and Spot balances. |
+| `perps_open` | Prepares a long or short: market or limit, leverage, margin mode, take-profit and stop-loss. |
+| `perps_close` | Prepares closing a position, all of it or a share. |
+| `perps_set_tpsl` | Prepares setting, changing or removing a position's take-profit and stop-loss. |
+| `spot_order` | Prepares buying a coin with USDC or selling it: market or limit. |
+| `trading_cancel` | Prepares cancelling one open order. |
+| `trading_send` | Sends a prepared action with its signatures; says what was filled. |
+| `pay_create_invoice` | Soheil Pay: an invoice the buyer pays from any wallet or exchange, straight to the merchant's wallet. Returns its payment page; with a network and coin, the payment is opened at once. Optional metadata stays the merchant's. |
+| `pay_get_invoice` | Soheil Pay: one invoice as it is now, with what was paid. |
+| `pay_list_invoices` | Soheil Pay: the latest invoices, optionally by status. |
+| `pay_cancel_invoice` | Soheil Pay: cancels an open invoice nothing was paid for. |
+| `pay_payment_methods` | Soheil Pay: every network and coin the merchant takes, with each one's smallest invoice. |
+| `pay_open_payment` | Soheil Pay: opens an invoice's payment on one network and coin: the merchant's address, the exact amount, the comment and a QR link, for a checkout of your own. |
+| `pay_balance` | Soheil Pay: the prepaid fee balance and when new invoices would pause. |
+| `pay_simulate` | Soheil Pay, test mode: takes a test invoice through paid, underpaid, overpaid, expired or late, so your server gets the real webhooks. |
+| `pay_list_links` | Soheil Pay: the merchant's payment links. |
+| `pay_create_link` | Soheil Pay: a payment link with a fixed price, or one where the buyer chooses the amount (tips, donations). Needs a live key. |
 
 Without a key:
 
@@ -81,6 +96,28 @@ Cursor:
     "soheil-router": {
       "url": "https://api.soheil.fi/v1/mcp",
       "headers": { "Authorization": "Bearer sk_your_key" }
+    }
+  }
+}
+```
+
+For a Soheil Pay merchant, the `pay_*` tools run on the shop's own Soheil Pay key, set once in the `X-Soheil-Pay-Key` header of the connection (keys are made in the [Pay dashboard](https://soheil.fi/pay/dashboard/)). A test key (`sp_test_…`) makes test invoices nobody pays. The key stays in the client's configuration: an assistant never needs it in the chat.
+
+Claude Code:
+
+```bash
+claude mcp add --transport http soheil-router https://api.soheil.fi/v1/mcp \
+  --header "X-Soheil-Pay-Key: $SOHEIL_PAY_KEY"
+```
+
+Cursor:
+
+```json
+{
+  "mcpServers": {
+    "soheil-router": {
+      "url": "https://api.soheil.fi/v1/mcp",
+      "headers": { "X-Soheil-Pay-Key": "sp_test_your_key" }
     }
   }
 }

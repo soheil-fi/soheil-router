@@ -7,6 +7,10 @@ Soheil Router compares prices across DEXes, aggregators and bridges and executes
 non-upgradeable, source verified on the explorers, and it holds no funds between trades. The same API also serves
 Solana, Bitcoin, TON, Tron, Sui and Cosmos networks, where no contract is needed.
 
+It also trades **perps and spot on Hyperliquid** for a user (the trades of [soheil.fi/perps](https://soheil.fi/perps/) and
+[soheil.fi/spot](https://soheil.fi/spot/)): the API prepares each action, the user's own key signs it, the API sends it. See
+[Perps and Spot on Hyperliquid](#perps-and-spot-on-hyperliquid).
+
 - **Docs:** https://soheil.fi/developers/docs/ (also in this repository: [docs/](docs/))
 - **Free API key:** https://soheil.fi/developers/dashboard/
 - **OpenAPI 3.1:** https://api.soheil.fi/v1/openapi.json
@@ -81,6 +85,9 @@ A whole swap with viem is in [`examples/swap-viem.ts`](examples/swap-viem.ts).
 | `waitForTrade(chainId, trade)` | yes | `getStatus` until the trade is final |
 | `sendSolana(chainId, transaction)` | yes | Sends a signed Solana transaction of a quote |
 | `sendHyperliquid(chainId, id, authorizeSignature, signature)` | yes | Starts a trade from Hyperliquid with the sender's two signatures |
+| `trading(tool, args)` | yes | Perps and Spot on Hyperliquid: a reading tool's answer (markets, an account, history) |
+| `prepareTrade(tool, args)` | yes | Prepares a trading action: the EIP-712 messages to sign, with a plain summary |
+| `sendTrade(id, signatures)` | yes | Sends a prepared action with its signatures; says what was filled |
 
 Errors are thrown as `SoheilRouterError` with `code` (`NO_ROUTE`, `RATE_LIMITED`, `UNAUTHORIZED`…), the HTTP `status`
 and a `message` safe to show your users.
@@ -141,6 +148,56 @@ Tokens and addresses on these networks are written as the network writes them (a
 Cosmos denom like `uatom`); `toAddress` is required whenever the recipient is on another kind of network. Each page of
 the docs has a full example: https://soheil.fi/developers/docs/networks/
 
+## Perps and Spot on Hyperliquid
+
+Open, close and manage positions on Hyperliquid's perps and spot markets, from the user's own account there (the same
+0x… address as their wallet). Reading needs nothing. Changing something is two calls: a tool prepares it and answers the
+EIP-712 messages to sign, each with a plain `what` and the exact action it stands for; `sendTrade` hands the signed
+actions to Hyperliquid. **No key ever reaches the API.**
+
+```ts
+import { privateKeyToAccount } from "viem/accounts";
+import { SoheilRouter } from "@soheil-fi/router";
+
+const router = new SoheilRouter({ apiKey: process.env.SOHEIL_ROUTER_KEY });
+const key = privateKeyToAccount(process.env.TRADING_KEY);   // the account's key, or a trading key it approved
+
+const prepared = await router.prepareTrade("perps_open", {
+  account: key.address, coin: "BTC", side: "long", sizeUsd: "200", leverage: 5, margin: "isolated", stopLoss: "95000",
+});
+console.log(prepared.summary);                              // show it before signing
+
+const signatures = [];
+for (const step of prepared.sign) signatures.push(await key.signTypedData(step.typedData));
+const sent = await router.sendTrade(prepared.id, signatures);   // within two minutes; an id works once
+console.log(sent.results);                                  // filled (size, averagePrice), resting (orderId) or the refusal
+```
+
+| Tool | What it does | Signed by |
+| --- | --- | --- |
+| `perps_markets`, `spot_markets` | What trades, busiest first: price, the day's change, volume; funding and the most leverage on perps | – |
+| `trading_account` | An account as it is now: balances, positions with take-profit and stop-loss, spot coins, open orders, whether the fee is approved | – |
+| `trading_history` | The latest fills on perps or spot, with realised profit and fees | – |
+| `trading_approve_fee` | The one approval before an account's first trade: Soheil.fi's fee and nothing else | the account |
+| `trading_approve_key` | Allows a trading key: a second key that can trade for the account but never move funds out | the account |
+| `trading_transfer` | Moves USDC between the account's own Perps and Spot balances | the account |
+| `perps_open` | A long or short: market or limit, sized in the coin or in dollars, leverage, margin mode, take-profit and stop-loss | account or trading key |
+| `perps_close` | Closes a position, all of it or a share | account or trading key |
+| `perps_set_tpsl` | Sets, changes or removes a position's take-profit and stop-loss | account or trading key |
+| `spot_order` | Buys a coin with USDC or sells it: market or limit | account or trading key |
+| `trading_cancel` | Cancels one open order | account or trading key |
+| `trading_send` | Sends a prepared action with its signatures | – |
+
+- Money in and out is a normal quote: `getQuote` with `toChainId: 1337` (USDC) pays a Hyperliquid account from any network,
+  and a quote from chain 1337 takes it out (`sendHyperliquid`).
+- Soheil.fi's fee is 0.03% of a trade's size on perps and on spot sells; Hyperliquid's own fee comes on top. Hyperliquid
+  pays one fee account per order, so an integrator fee cannot be added to these trades.
+- An agent or server should trade with a trading key (`trading_approve_key`), so the account's own key signs once and is put away.
+- Leverage multiplies losses as well as gains: place what the person asked for, and show them `summary` first.
+
+Full example: [examples/perps-viem.ts](examples/perps-viem.ts). Docs: [docs/trading.md](docs/trading.md) ·
+https://soheil.fi/developers/docs/trading/
+
 ## Use it from an AI assistant (MCP)
 
 The API is also an MCP server (Streamable HTTP) at `https://api.soheil.fi/v1/mcp`. **No key needed**: every tool works
@@ -166,6 +223,13 @@ exchange, with nothing to sign at all.
 | `track_transfer` | Where a bridge transfer stands, by the sender's transaction hash alone, also for transfers made elsewhere |
 | `build_multisend` | The transactions that pay a list of addresses in one go, straight from the caller's wallet |
 | `get_gift` | Whether a Soheil.fi gift link is funded or claimed, by its id (never the part after #) |
+| `perps_markets`, `spot_markets` | Hyperliquid: the perps markets and the spot coins, with prices |
+| `trading_account`, `trading_history` | Hyperliquid: an account's balances, positions, open orders and past trades |
+| `perps_open`, `perps_close`, `perps_set_tpsl` | Hyperliquid perps: prepare a long or short, a close, or a take-profit and stop-loss, for the user's key to sign |
+| `spot_order` | Hyperliquid spot: prepare buying a coin with USDC or selling it |
+| `trading_cancel`, `trading_transfer` | Hyperliquid: prepare cancelling an order, or moving USDC between the Perps and Spot balances |
+| `trading_approve_fee`, `trading_approve_key` | Hyperliquid: prepare the one-time fee approval, or allowing a trade-only key |
+| `trading_send` | Hyperliquid: send a prepared action with its signatures; says what was filled |
 | `pay_create_invoice` | Soheil Pay: an invoice the buyer pays from any wallet or exchange, straight to the merchant's wallet |
 | `pay_get_invoice` | Soheil Pay: one invoice as it is now, with what was paid |
 | `pay_list_invoices` | Soheil Pay: the merchant's latest invoices |
