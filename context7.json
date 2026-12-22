@@ -3,7 +3,7 @@
   "url": "https://context7.com/soheil-fi/soheil-router",
   "public_key": "pk_jeNG1lem63nCYTzeK6dqY",
   "projectTitle": "Soheil Router",
-  "description": "Swap and bridge API for wallets, apps and bots: one REST call (GET /v1/quote) returns the best price across EVM networks, Solana, Bitcoin, TON, Tron, Sui, Hyperliquid and Cosmos networks, and the one transaction that makes it. 0.1% router fee; the integrator adds their own fee (0 to 0.9%), paid in the same transaction. TypeScript SDK (@soheil-fi/router) and an MCP server (no key needed) with token search, Soheil Guard token checks and swaps paid by deposit. Also trades perps and spot on Hyperliquid (POST /v1/trading and the MCP server): the API prepares each action, the user's key signs it.",
+  "description": "Swap and bridge API for wallets, apps and bots: GET /v1/quote returns the best price across EVM networks, Solana, Bitcoin, TON, Tron, Sui, Hyperliquid and Cosmos, and the one transaction that makes it. 0.1% router fee; integrators add their own (0 to 0.9%). Also perps and spot trading on Hyperliquid (POST /v1/trading): the API prepares each action and the user's key signs it. Includes an MCP server, a TypeScript client and a swap widget. Non-custodial.",
   "folders": ["docs", "examples"],
   "excludeFiles": [],
   "rules": [
@@ -14,6 +14,6 @@
     "toAmountMin is the least the recipient gets: show it next to toAmount.",
     "To pay a fixed price in another token, ask with toAmount instead of fromAmount (a swap on one EVM network): the quote's fromAmount is what to send and toAmountMin is never below the price.",
     "Follow a sent trade with GET /v1/status until its status is DONE, FAILED, REFUNDED or NOT_OURS.",
-    "For perps and spot on Hyperliquid, call POST /v1/trading with {tool, args}: a prepare tool answers sign[] (EIP-712 messages) and an id; sign each typedData as it is and send them with the trading_send tool within two minutes. Never send a private key to the API."
+    "Perps and spot on Hyperliquid: POST /v1/trading {tool, args}. A prepare tool returns sign[] (EIP-712) and an id; sign each typedData as it is and send with trading_send within two minutes. Never send a private key."
   ]
 }
